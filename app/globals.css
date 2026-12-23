@@ -3,3 +3,47 @@
 body {
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* ---- トップページのイントロ ----
+   0.0 秒  タイトルが画面の中央に静かに現れる
+   1.1 秒  タイトルが少し上へ動く
+   1.7 秒  下の情報が順に出る
+   2.5 秒  最後にプライバシーポリシー (3.2 秒で終わり) */
+@media (prefers-reduced-motion: no-preference) {
+  [data-intro] .intro-title {
+    animation: intro-fade 900ms ease-out backwards;
+  }
+
+  [data-intro] .intro-lift {
+    animation: intro-lift 1000ms cubic-bezier(0.5, 0, 0.2, 1) 1100ms backwards;
+  }
+
+  [data-intro] .intro-rise {
+    animation: intro-rise 800ms ease-out calc(1700ms + var(--i) * 120ms) backwards;
+  }
+
+  [data-intro] .intro-last {
+    animation: intro-fade 700ms ease-out 2500ms backwards;
+  }
+}
+
+@keyframes intro-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* タイトルの中心が画面の中心に来る位置から始める。
+   50% は自身の高さの半分、--title-half はタイトルの高さの半分 */
+@keyframes intro-lift {
+  from {
+    transform: translateY(calc(50% - var(--title-half)));
+  }
+}
+
+@keyframes intro-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
