@@ -152,13 +152,17 @@ function createProgram(gl) {
     gl.attachShader(program, shader);
   }
   gl.linkProgram(program);
-  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return program;
+  return program;
+}
+
+function isLinked(gl, program) {
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return true;
 
   console.warn(
     '背景の WebGL シェーダーを準備できませんでした',
     gl.getAttachedShaders(program).map((shader) => gl.getShaderInfoLog(shader))
   );
-  return null;
+  return false;
 }
 
 // WebGL が使えない環境では null を返す (後ろの CSS 背景がそのまま見える)
@@ -171,29 +175,23 @@ export function createBackgroundRenderer(host) {
     powerPreference: 'low-power',
     failIfMajorPerformanceCaveat: true,
   });
-  const program = gl && createProgram(gl);
-  if (!program) return null;
+  if (!gl) return null;
+
+  const parallelCompile = gl.getExtension('KHR_parallel_shader_compile');
+  const program = createProgram(gl);
 
   canvas.style.cssText = `display:block;width:100%;height:100%;opacity:0;transition:opacity ${FADE_MS}ms ease`;
   host.append(canvas);
 
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, 'aPosition');
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-  const coverLocation = gl.getUniformLocation(program, 'uCover');
-  const imageAspectLocation = gl.getUniformLocation(program, 'uImageAspect');
-  const timeLocation = gl.getUniformLocation(program, 'uTime');
-
-  let imageAspect = 0; // 0 の間は画像の読み込み待ち
+  let coverLocation;
+  let timeLocation;
+  let imageAspect = 0; // 0 の間はシェーダーと画像の準備待ち
   let active = false;
   let lost = false;
   let frame = 0;
   let lastTime = 0;
   let elapsed = 0;
+  let prepareTimer = 0;
 
   const draw = () => {
     gl.uniform1f(timeLocation, elapsed);
@@ -251,11 +249,34 @@ export function createBackgroundRenderer(host) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, image);
     imageAspect = image.naturalWidth / image.naturalHeight;
-    gl.uniform1f(imageAspectLocation, imageAspect);
+    gl.uniform1f(gl.getUniformLocation(program, 'uImageAspect'), imageAspect);
     resize();
     update();
   };
-  image.src = IMAGE_URL;
+
+  // 完了前に結果を聞くと画面が止まるので、裏でのコンパイルが済むまで待つ
+  const prepare = () => {
+    if (lost) return;
+    if (
+      parallelCompile &&
+      !gl.getProgramParameter(program, parallelCompile.COMPLETION_STATUS_KHR)
+    ) {
+      prepareTimer = setTimeout(prepare, 30);
+      return;
+    }
+    if (!isLinked(gl, program)) return;
+
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, 'aPosition');
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+    coverLocation = gl.getUniformLocation(program, 'uCover');
+    timeLocation = gl.getUniformLocation(program, 'uTime');
+    image.src = IMAGE_URL;
+  };
+  prepare();
 
   const handleContextLost = () => {
     lost = true;
@@ -273,6 +294,7 @@ export function createBackgroundRenderer(host) {
     },
     destroy() {
       cancelAnimationFrame(frame);
+      clearTimeout(prepareTimer);
       image.onload = null;
       resizeObserver.disconnect();
       canvas.removeEventListener('webglcontextlost', handleContextLost);
