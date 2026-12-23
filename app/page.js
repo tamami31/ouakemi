@@ -1,9 +1,10 @@
+import Link from 'next/link';
 import { FaXTwitter } from 'react-icons/fa6';
 import { FaInstagram } from 'react-icons/fa';
 
 export default function Home() {
   return (
-    <div className="grid items-center justify-items-center min-h-screen p-8 pb-20 gap-16">
+    <div className="grid grid-rows-[1fr_auto] items-center justify-items-center min-h-screen p-8 gap-16">
       <div className="grid gap-8">
         <div className="grid gap-6">
           <h1 className="text-4xl md:text-5xl font-[500]">王朱海の招福占い</h1>
@@ -36,6 +37,12 @@ export default function Home() {
           </a>
         </div>
       </div>
+
+      <footer>
+        <Link href="/privacy" className="text-sm underline hover:text-[#6f5298]">
+          プライバシーポリシー
+        </Link>
+      </footer>
     </div>
   );
 }
